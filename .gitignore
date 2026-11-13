@@ -450,3 +450,5 @@ result
 
 # Allow DLSS SDK x64 libraries
 !externals/dlss_sdk/**
+/NHL24-PC-Linux-v*.tar.gz
+/NHL24-PC-v*-x86_64.AppImage
