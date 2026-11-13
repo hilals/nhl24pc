@@ -7,6 +7,8 @@
 #include <windows.h>
 #endif
 #include "common/logging/log.h"
+#include <optional>
+
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/texture_cache/sampler.h"
