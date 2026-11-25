@@ -17,6 +17,7 @@ implementations, and the GPU work goes through Vulkan.
 | Current build | **v1.0.1** (2026-11-04), Windows 10/11 x64 |
 | Needs | your own NHL 24 PKG (base v01.00, optionally the 1.60 update), a Vulkan 1.3 GPU; an NVIDIA RTX card for DLSS |
 | Tested on | mainly one PC (Core i9-13900KF, RTX 4090, 3440x1440, 120 FPS cap); reports from other hardware are welcome |
+| Linux | Native x86-64 build with AppImage, CLI and Tk launchers (from HajDEO/nhl24pc v0.9.5), see [`docs/linux/LINUX.md`](docs/linux/LINUX.md). Not tested by this fork |
 | License | GPL-2.0-or-later (same as shadPS4) |
 
 ## What this fork adds (vs. HajDEO/nhl24pc v0.8.3)
@@ -91,6 +92,8 @@ CPU directly, at native speed. What the emulator provides is everything around i
   extracts the base/update PKG with shadPS4's PKG/PFS code built into `nhl24.exe`
   (`nhl24.exe --extract-pkg`), shows the installed version, exposes the useful settings (resolution,
   fullscreen, vsync, sharpening, language, controls, the Windows red-zone protection) and starts the game.
+  Linux uses the Python CLI and optional Tk launcher in `docs/linux/`, which call the same extractor
+  of the native `nhl24` executable.
 
 ## Support
 
@@ -101,6 +104,8 @@ If this fork is useful to you (DLSS, frame rate, Pro mode, crash fixes and roste
 The NHL 24 port itself is the work of the original author, [HajDEO](https://github.com/HajDEO/nhl24pc) - you can support him too: [ko-fi.com/E1E61VGHII](https://ko-fi.com/E1E61VGHII)
 
 ## Playing
+
+### Windows
 
 1. Download `NHL24-PC-v…-ready-to-run.zip` from the [latest release](https://github.com/hilals/nhl24pc/releases/latest) and unpack it –
    everything you need is there (`launcher.exe`, `nhl24.exe`, the DLSS files, runtime DLLs, `user\`). Keep the
@@ -123,8 +128,8 @@ Use the `nhl24-pc-appimage-x86_64` artifact from the latest successful **Build**
 contained file executable, and run it:
 
 ```bash
-chmod +x NHL24-PC-v0.9.2b-x86_64.AppImage
-./NHL24-PC-v0.9.2b-x86_64.AppImage
+chmod +x NHL24-PC-v0.9.4-x86_64.AppImage
+./NHL24-PC-v0.9.4-x86_64.AppImage
 ```
 
 The AppImage stores its writable game data under `~/.local/share/nhl24pc`. The portable
