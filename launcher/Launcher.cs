@@ -5,7 +5,8 @@
 //   Advanced – keyboard bindings over a DualShock 4 picture and the full display settings
 // Writes the port's own files:
 //   user\config.json              (GPU section: window size, fullscreen, present mode, FSR/RCAS;
-//                                  General section: redzone_patches (Windows red-zone protection);
+//                                  General section: a redzone_patches saved by an older launcher is removed;
+//                                  Input section: merge_controllers (all controllers control player 1);
 //                                  Launcher section: language)
 //   user\input_config\default.ini (keyboard bindings; controller bindings stay 1:1)
 //   user\game_path.txt            (eboot.bin of a game folder other than game\ next to the exe)
@@ -90,13 +91,12 @@ namespace NhlPort
             { "aniso_label", new[] { "16x anizotropné filtrovanie (ostrejší ľad a mantinely)", "16x anisotropic filtering (sharper ice & boards)" } },
             { "vsync", new[] { "VSync", "VSync" } },
             { "vsync_desc", new[] { "Synchronizácia s obnovovacou frekvenciou (bez trhania, mierne vyššia odozva).", "Synchronises with the refresh rate (no tearing, slightly more input lag)." } },
-            { "redzone", new[] { "Ochrana red zone (Windows)", "Red zone protection (Windows)" } },
-            { "redzone_desc", new[] { "Experimentálna oprava pádu pri načítaní zápasu (chyba 0xc0000005 hneď po výbere tímov). Zapni, ak ti hra takto padá; môže mierne znížiť výkon. Platí od ďalšieho spustenia.",
-                                      "Experimental fix for the crash while a match loads (error 0xc0000005 right after team selection). Turn it on if the game crashes like that; may cost a little performance. Takes effect on the next start." } },
-            { "redzone_short", new[] { "Red zone ✓", "Red zone ✓" } },
             { "stretch_to_fill", new[] { "Vyplniť 21:9 ultrawide (bez čiernych pruhov)", "Stretch to fill 21:9 ultrawide (no black bars)" } },
             { "stretch_to_fill_desc", new[] { "Vykreslí hru aj DLSS na celú šírku monitora bez bočných pruhov. Ideálne pre 3440x1440.",
                                              "Renders the game and DLSS across the full screen with zero black bars. Ideal for 3440x1440." } },
+            { "merge", new[] { "Všetky ovládače ovládajú hráča 1", "All controllers control player 1" } },
+            { "merge_desc", new[] { "Zapni, ak striedaš ovládače (napr. keď sa jeden vybije): hru ovláda ten, na ktorom naposledy stlačíš tlačidlo, a profil ostáva rovnaký. Pre lokálny multiplayer nechaj vypnuté. Platí od ďalšieho spustenia.",
+                                    "Turn it on if you swap controllers (e.g. when one runs out of battery): the game follows the controller you last pressed a button on and keeps the same profile. Leave it off for local multiplayer. Takes effect on the next start." } },
             { "lang", new[] { "Jazyk launchera", "Launcher language" } },
             { "play", new[] { "HRAŤ", "PLAY" } },
             { "save", new[] { "Uložiť", "Save" } },
@@ -528,8 +528,8 @@ namespace NhlPort
         GlassSlider sharpBar;
         TransparentLabel sharpValue, pkgReqLabel, summaryLabel, versionLabel, gameVersionLabel, statusLabel;
         CheckBox vsyncQuick;
-        CheckBox redzoneQuick;
         CheckBox stretchQuick;
+        CheckBox mergeQuick;
         ImageButton playButton;
         FlatButton simpleBtn, advancedBtn;
         // pkg progress
@@ -901,11 +901,14 @@ namespace NhlPort
                 config["Launcher"] = new Dictionary<string, object>();
             if (!config.ContainsKey("General") || !(config["General"] is Dictionary<string, object>))
                 config["General"] = new Dictionary<string, object>();
+            if (!config.ContainsKey("Input") || !(config["Input"] is Dictionary<string, object>))
+                config["Input"] = new Dictionary<string, object>();
         }
 
         Dictionary<string, object> Gpu { get { return (Dictionary<string, object>)config["GPU"]; } }
         Dictionary<string, object> Launcher { get { return (Dictionary<string, object>)config["Launcher"]; } }
         Dictionary<string, object> General { get { return (Dictionary<string, object>)config["General"]; } }
+        Dictionary<string, object> Input { get { return (Dictionary<string, object>)config["Input"]; } }
 
         object GpuValue(string key, object fallback)
         {
@@ -931,22 +934,6 @@ namespace NhlPort
         {
             object v;
             return Launcher.TryGetValue(key, out v) ? v : fallback;
-        }
-
-        // General section of the emulator: only redzone_patches is edited, the other keys are kept as they are
-        object GeneralValue(string key, object fallback)
-        {
-            object v;
-            return General.TryGetValue(key, out v) ? v : fallback;
-        }
-
-        static bool ToBool(object value, bool fallback)
-        {
-            if (value == null) return fallback;
-            if (value is bool) return (bool)value;
-            bool b;
-            if (bool.TryParse(Convert.ToString(value), out b)) return b;
-            return fallback;
         }
 
         void SaveConfig()
@@ -999,10 +986,11 @@ namespace NhlPort
             // (the built-in sharpness is written as 0 so the two never stack; the slider value is kept).
             Launcher["sharpen_mode"] = sharpenModeBox.SelectedIndex;
             Launcher["builtin_sharpness"] = savedBuiltinSharpness;
-            // Windows static guest red-zone protection of the emulator (src/core/cpu_patches.cpp): fixes the
-            // crash while a match loads when a page-protection fault clobbers the red zone of a leaf function.
-            General["redzone_patches"] = redzoneQuick.Checked;
             General["neo_mode"] = neoBox != null ? neoBox.Checked : ToBool(GeneralValue("neo_mode", true), true);
+            // The Windows red-zone protection (src/core/cpu_patches.cpp) is on by default and no longer a launcher
+            // setting, so a value saved by an older launcher is dropped and the emulator default applies.
+            General.Remove("redzone_patches");
+            Input["merge_controllers"] = mergeQuick.Checked;
             var ser = new JavaScriptSerializer();
             Directory.CreateDirectory(Path.GetDirectoryName(configPath));
             File.WriteAllText(configPath, PrettyJson(ser.Serialize(config)), new UTF8Encoding(false));
@@ -1212,11 +1200,11 @@ namespace NhlPort
                 Checked = Convert.ToBoolean(GpuValue("stretch_to_fill", false)) };
             quickPanel.Controls.Add(stretchQuick);
             quickPanel.Controls.Add(new TransparentLabel { Left = c1, Top = y + 24, Width = cw + 30, Height = 36, Font = Theme.Small, ForeColor = Color.FromArgb(200, 210, 225), Text = Loc.T("stretch_to_fill_desc") });
-            redzoneQuick = new CheckBox { Left = c2, Top = y, Width = cw + 30, Height = 24, Font = Theme.Body, ForeColor = Color.White, BackColor = Color.Transparent, Text = Loc.T("redzone"),
-                Checked = ToBool(GeneralValue("redzone_patches", false), false) };
-            quickPanel.Controls.Add(redzoneQuick);
-            quickPanel.Controls.Add(new TransparentLabel { Left = c2, Top = y + 24, Width = cw + 30, Height = 36, Font = Theme.Small, ForeColor = Color.FromArgb(200, 210, 225), Text = Loc.T("redzone_desc") });
-            redzoneQuick.CheckedChanged += delegate { RefreshSummary(); };
+            object merge;
+            mergeQuick = new CheckBox { Left = c2, Top = y, Width = cw + 30, Height = 24, Font = Theme.Body, ForeColor = Color.White, BackColor = Color.Transparent, Text = Loc.T("merge"),
+                Checked = Input.TryGetValue("merge_controllers", out merge) && merge is bool && (bool)merge };
+            quickPanel.Controls.Add(mergeQuick);
+            quickPanel.Controls.Add(new TransparentLabel { Left = c2, Top = y + 24, Width = cw + 30, Height = 36, Font = Theme.Small, ForeColor = Color.FromArgb(200, 210, 225), Text = Loc.T("merge_desc") });
             stretchQuick.CheckedChanged += delegate { if (stretchBox != null) stretchBox.Checked = stretchQuick.Checked; RefreshSummary(); };
 
             // the quick controls mirror the advanced ones
@@ -1628,7 +1616,6 @@ namespace NhlPort
             parts.Add(Loc.T("vsync") + (vsyncQuick.Checked ? " ✓" : " ✗"));
             parts.Add((neoBox != null ? neoBox.Checked : ToBool(GeneralValue("neo_mode", true), true)) ? "PS4 PRO" : "BASE PS4");
             if (stretchQuick != null && stretchQuick.Checked) parts.Add("21:9 FILL");
-            if (redzoneQuick != null && redzoneQuick.Checked) parts.Add(Loc.T("redzone_short"));
             summaryLabel.Text = string.Join("   •   ", parts.ToArray()).ToUpperInvariant();
         }
 
