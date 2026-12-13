@@ -95,8 +95,8 @@ namespace NhlPort
             { "stretch_to_fill_desc", new[] { "Vykreslí hru aj DLSS na celú šírku monitora bez bočných pruhov. Ideálne pre 3440x1440.",
                                              "Renders the game and DLSS across the full screen with zero black bars. Ideal for 3440x1440." } },
             { "merge", new[] { "Všetky ovládače ovládajú hráča 1", "All controllers control player 1" } },
-            { "merge_desc", new[] { "Zapni, ak striedaš ovládače (napr. keď sa jeden vybije): hru ovláda ten, na ktorom naposledy stlačíš tlačidlo, a profil ostáva rovnaký. Pre lokálny multiplayer nechaj vypnuté. Platí od ďalšieho spustenia.",
-                                    "Turn it on if you swap controllers (e.g. when one runs out of battery): the game follows the controller you last pressed a button on and keeps the same profile. Leave it off for local multiplayer. Takes effect on the next start." } },
+            { "merge_desc", new[] { "Pri striedaní ovládačov: hru ovláda posledný použitý, profil ostane rovnaký. Pre lokálny multiplayer vypni.",
+                                    "For swapping controllers: the game follows the one you pressed last, same profile. Keep off for local multiplayer." } },
             { "lang", new[] { "Jazyk launchera", "Launcher language" } },
             { "play", new[] { "HRAŤ", "PLAY" } },
             { "save", new[] { "Uložiť", "Save" } },
@@ -936,6 +936,22 @@ namespace NhlPort
             return Launcher.TryGetValue(key, out v) ? v : fallback;
         }
 
+        // General section of the emulator: the keys the launcher does not edit are kept as they are
+        object GeneralValue(string key, object fallback)
+        {
+            object v;
+            return General.TryGetValue(key, out v) ? v : fallback;
+        }
+
+        static bool ToBool(object value, bool fallback)
+        {
+            if (value == null) return fallback;
+            if (value is bool) return (bool)value;
+            bool b;
+            if (bool.TryParse(Convert.ToString(value), out b)) return b;
+            return fallback;
+        }
+
         void SaveConfig()
         {
             // the simple view and the advanced tab edit the same values; the one shown last wins
@@ -1201,10 +1217,10 @@ namespace NhlPort
             quickPanel.Controls.Add(stretchQuick);
             quickPanel.Controls.Add(new TransparentLabel { Left = c1, Top = y + 24, Width = cw + 30, Height = 36, Font = Theme.Small, ForeColor = Color.FromArgb(200, 210, 225), Text = Loc.T("stretch_to_fill_desc") });
             object merge;
-            mergeQuick = new CheckBox { Left = c2, Top = y, Width = cw + 30, Height = 24, Font = Theme.Body, ForeColor = Color.White, BackColor = Color.Transparent, Text = Loc.T("merge"),
+            mergeQuick = new CheckBox { Left = c2, Top = y, Width = cw, Height = 24, Font = Theme.Body, ForeColor = Color.White, BackColor = Color.Transparent, Text = Loc.T("merge"),
                 Checked = Input.TryGetValue("merge_controllers", out merge) && merge is bool && (bool)merge };
             quickPanel.Controls.Add(mergeQuick);
-            quickPanel.Controls.Add(new TransparentLabel { Left = c2, Top = y + 24, Width = cw + 30, Height = 36, Font = Theme.Small, ForeColor = Color.FromArgb(200, 210, 225), Text = Loc.T("merge_desc") });
+            quickPanel.Controls.Add(new TransparentLabel { Left = c2, Top = y + 24, Width = cw, Height = 52, Font = Theme.Small, ForeColor = Color.FromArgb(200, 210, 225), Text = Loc.T("merge_desc") });
             stretchQuick.CheckedChanged += delegate { if (stretchBox != null) stretchBox.Checked = stretchQuick.Checked; RefreshSummary(); };
 
             // the quick controls mirror the advanced ones
