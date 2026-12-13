@@ -117,6 +117,50 @@ struct TableEntry {
     u32 mov_count; // size of the v_mov_b32 in dwords
 };
 
+bool WritesScalarReg(const GcnInst& inst, u32 reg) {
+    for (u32 d = 0; d < 2; d++) {
+        if (inst.dst[d].field != OperandField::ScalarGPR) {
+            continue;
+        }
+        // Scalar memory loads and 64-bit results cover several consecutive registers.
+        u32 width = inst.dst[d].type == ScalarType::Uint64 ? 2 : 1;
+        if (inst.encoding == InstEncoding::SMRD) {
+            width = std::max<u32>(1, inst.control.smrd.count);
+        }
+        if (reg >= inst.dst[d].code && reg < inst.dst[d].code + width) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ReadsScalarReg(const GcnInst& inst, u32 reg) {
+    for (u32 s = 0; s < inst.src_count && s < 4; s++) {
+        const InstOperand& src = inst.src[s];
+        if (src.field != OperandField::ScalarGPR) {
+            continue;
+        }
+        // Resource operands are encoded in units of register pairs (SMRD) or quads (VMEM).
+        u32 first = src.code;
+        u32 width = src.type == ScalarType::Uint64 ? 2 : 1;
+        if (inst.encoding == InstEncoding::SMRD && s == 0) {
+            first = src.code * 2;
+            width = 2;
+        } else if ((inst.encoding == InstEncoding::MUBUF || inst.encoding == InstEncoding::MTBUF) &&
+                   s == 2) {
+            first = src.code * 4;
+            width = 4;
+        } else if (inst.encoding == InstEncoding::MIMG && (s == 2 || s == 3)) {
+            first = src.code * 4;
+            width = s == 2 && !inst.control.mimg.r128 ? 8 : 4;
+        }
+        if (reg >= first && reg < first + width) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Rewrites one register-indexed jump table, whose s_setpc_b64 is insts[i]:
 //   s_getpc_b64  sA:sA+1
 //   s_add_u32    sA, sA, sX        (sX = byte offset from the next instruction)
@@ -240,88 +284,20 @@ bool AnalyzeJumpTable(std::span<const u32> code, std::span<const GcnInst> insts,
                                                                                  : a1.src[1].code;
         // Nothing between the load and the jump may use the registers being removed.
         for (u32 n = ld + 1; n < i - 3; n++) {
-            for (u32 sidx = 0; sidx < insts[n].src_count && sidx < 4; sidx++) {
-                if (insts[n].src[sidx].field != OperandField::ScalarGPR) {
-                    continue;
-                }
-                u32 c = insts[n].src[sidx].code;
-                if (insts[n].encoding == InstEncoding::SMRD && sidx == 0) {
-                    c *= 2;
-                }
-                if (c == offset_reg || c == offset_reg + 1 || c == sbase || c == sbase + 1) {
-                    return JtFail(__LINE__);
+            for (u32 r : {offset_reg, offset_reg + 1, sbase, sbase + 1}) {
+                if (ReadsScalarReg(insts[n], r)) {
+                    return false;
                 }
             }
         }
-        // The index register must still hold the same value at the jump. When the shader reuses it
-        // in between (e.g. an s_buffer_load into s[64:67]), the value is saved in a spare SGPR at
-        // the place where the table load is removed.
-        bool idx_clobbered = false;
-        for (u32 n = ld + 1; n < i - 3; n++) {
-            for (u32 d = 0; d < insts[n].dst_count; d++) {
-                if (insts[n].dst[d].field != OperandField::ScalarGPR) {
-                    continue;
-                }
-                u32 width = insts[n].dst[d].type == ScalarType::Uint64 ? 2 : 1;
-                if (insts[n].encoding == InstEncoding::SMRD) {
-                    width = std::max<u32>(1, insts[n].control.smrd.count);
-                }
-                if (idx_reg >= insts[n].dst[d].code && idx_reg < insts[n].dst[d].code + width) {
-                    idx_clobbered = true;
-                }
-            }
-        }
-        u32 spare_reg = 0;
-        if (idx_clobbered) {
-            // Highest SGPR that no instruction in the shader touches (operands counted with a
-            // generous width so wide scalar loads cannot hide a use).
-            std::array<bool, 104> used{};
-            for (u32 n = 0; n < count; n++) {
-                for (u32 sidx = 0; sidx < insts[n].src_count && sidx < 4; sidx++) {
-                    if (insts[n].src[sidx].field != OperandField::ScalarGPR) {
-                        continue;
-                    }
-                    u32 c = insts[n].src[sidx].code;
-                    const auto enc = insts[n].encoding;
-                    u32 width = 2; // 64-bit operands
-                    if (enc == InstEncoding::SMRD && sidx == 0) {
-                        c *= 2;
-                        width = 4; // s_buffer_load resource
-                    } else if (enc == InstEncoding::MIMG || enc == InstEncoding::MUBUF ||
-                               enc == InstEncoding::MTBUF) {
-                        // Resource/sampler descriptors are 4-8 registers; the code may be stored
-                        // either as a register number or as a multiple of 4.
-                        width = 8;
-                        for (u32 w = 0; w < 8 && c * 4 + w < used.size(); w++) {
-                            used[c * 4 + w] = true;
-                        }
-                    }
-                    for (u32 w = 0; w < width && c + w < used.size(); w++) {
-                        used[c + w] = true;
-                    }
-                }
-                for (u32 d = 0; d < insts[n].dst_count && d < 2; d++) {
-                    if (insts[n].dst[d].field != OperandField::ScalarGPR) {
-                        continue;
-                    }
-                    u32 width = insts[n].dst[d].type == ScalarType::Uint64 ? 2 : 1;
-                    if (insts[n].encoding == InstEncoding::SMRD) {
-                        width = std::max<u32>(1, insts[n].control.smrd.count);
-                    }
-                    for (u32 w = 0; w < width && insts[n].dst[d].code + w < used.size(); w++) {
-                        used[insts[n].dst[d].code + w] = true;
-                    }
-                }
-            }
-            for (u32 r = 103; r > 16; r--) {
-                if (!used[r]) {
-                    spare_reg = r;
-                    break;
-                }
-            }
-            if (spare_reg == 0) {
-                return JtFail(__LINE__);
-            }
+        // The index register may be reused before the jump, so the load is replaced by a copy of
+        // the index into the offset register, which must then stay untouched until the jump.
+        const auto written_before_jump = [&](u32 r) {
+            return std::any_of(insts.begin() + ld + 1, insts.begin() + i - 3,
+                               [r](const GcnInst& inst) { return WritesScalarReg(inst, r); });
+        };
+        if (written_before_jump(offset_reg)) {
+            return false;
         }
         // The index may be biased (s_add_u32 sIDX, sIDX, imm) to select a table that starts
         // further into the same data array.
@@ -389,17 +365,17 @@ bool AnalyzeJumpTable(std::span<const u32> code, std::span<const GcnInst> insts,
         if (selectors.empty()) {
             return JtFail(__LINE__);
         }
-        compare_reg = idx_reg;
-        load_removal = {pcs[ld - 3], pcs[ld] + insts[ld].length, {}};
-        if (idx_clobbered) {
-            // s_mov_b32 spare, idx
-            constexpr u32 SOP1_MOV_B32 = 0xBE800300;
-            load_removal.words.push_back(SOP1_MOV_B32 | (spare_reg << 16) | idx_reg);
-            compare_reg = spare_reg;
-        }
+        constexpr u32 SOP1_MOV_B32 = 0xBE800300;
+        compare_reg = offset_reg;
+        load_removal = {pcs[ld - 3], pcs[ld] + insts[ld].length,
+                        {SOP1_MOV_B32 | (offset_reg << 16) | idx_reg}};
         has_load_removal = true;
-        for (u32 r : {sbase, sbase + 1, offset_reg, offset_reg + 1}) {
-            killed_regs.push_back(r);
+        killed_regs.push_back(offset_reg);
+        // Registers redefined before the jump do not depend on the removed load.
+        for (u32 r : {sbase, sbase + 1, offset_reg + 1}) {
+            if (!written_before_jump(r)) {
+                killed_regs.push_back(r);
+            }
         }
     } else {
         for (u32 k = 0; k < entries.size(); k++) {
@@ -439,40 +415,10 @@ bool AnalyzeJumpTable(std::span<const u32> code, std::span<const GcnInst> insts,
                 continue;
             }
             const GcnInst& inst = insts[n];
-            bool reads = false;
-            for (u32 sidx = 0; sidx < inst.src_count && sidx < 4; sidx++) {
-                if (inst.src[sidx].field != OperandField::ScalarGPR) {
-                    continue;
-                }
-                u32 c = inst.src[sidx].code;
-                if (inst.encoding == InstEncoding::SMRD && sidx == 0) {
-                    c *= 2;
-                    if (r == c || r == c + 1) {
-                        reads = true;
-                    }
-                } else if (c == r ||
-                           (inst.src[sidx].type == ScalarType::Uint64 && c + 1 == r)) {
-                    reads = true;
-                }
+            if (ReadsScalarReg(inst, r)) {
+                return false;
             }
-            if (reads) {
-                return JtFail(__LINE__);
-            }
-            bool writes = false;
-            for (u32 d = 0; d < 2; d++) {
-                if (inst.dst[d].field != OperandField::ScalarGPR) {
-                    continue;
-                }
-                // Scalar memory loads and 64-bit results cover several consecutive registers.
-                u32 width = inst.dst[d].type == ScalarType::Uint64 ? 2 : 1;
-                if (inst.encoding == InstEncoding::SMRD) {
-                    width = std::max<u32>(1, inst.control.smrd.count);
-                }
-                if (r >= inst.dst[d].code && r < inst.dst[d].code + width) {
-                    writes = true;
-                }
-            }
-            if (writes) {
+            if (WritesScalarReg(inst, r)) {
                 break;
             }
         }
