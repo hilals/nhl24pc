@@ -1,9 +1,9 @@
 # NHL24 PC
 
-**NHL 24 (PS4, CUSA37933) running natively on Windows** – a single-game fork of the
+**NHL 24 (PS4, CUSA37933) running natively on Windows** (a native Linux x86-64 build is also included, see `docs/linux/LINUX.md`) – a single-game fork of the
 [shadPS4](https://github.com/shadps4-emu/shadPS4) emulator, tuned and fixed for one title, with a launcher
 that extracts the game from your own PKG and starts it. No console, no CPU emulation: the game's x86-64
-code runs directly on your processor, the PS4 system libraries are replaced by native Windows
+code runs directly on your processor, the PS4 system libraries are replaced by native host
 implementations, and the GPU work goes through Vulkan.
 
 > **Not the same as the other NHL 24 forks.** This one started from [HajDEO/nhl24pc](https://github.com/HajDEO/nhl24pc) v0.8.3 and adds
@@ -17,6 +17,7 @@ implementations, and the GPU work goes through Vulkan.
 | Current build | **v1.0.1** (2026-11-04), Windows 10/11 x64 |
 | Needs | your own NHL 24 PKG (base v01.00, optionally the 1.60 update), a Vulkan 1.3 GPU; an NVIDIA RTX card for DLSS |
 | Tested on | mainly one PC (Core i9-13900KF, RTX 4090, 3440x1440, 120 FPS cap); reports from other hardware are welcome |
+| Linux | Native x86-64 build with AppImage, CLI and Tk launchers (from HajDEO/nhl24pc v0.9.5), see [`docs/linux/LINUX.md`](docs/linux/LINUX.md). Not tested by this fork |
 | License | GPL-2.0-or-later (same as shadPS4) |
 
 ## What this fork adds (vs. HajDEO/nhl24pc v0.8.3)
@@ -74,7 +75,7 @@ so this port **does not emulate a CPU**: the game code is loaded into the proces
 CPU directly, at native speed. What the emulator provides is everything around it:
 
 - **HLE of the PS4 operating system** – kernel calls, threads, memory, files, audio (AJM), pads, video
-  output, trophies, saves… are implemented as native Windows code (shadPS4's "libraries"). NHL 24 needs
+  output, trophies, saves… are implemented as native host code (shadPS4's "libraries"). NHL 24 needs
   about 91 % of its imports resolved by HLE; the rest comes from the game's own modules.
 - **GPU** – the PS4's GCN command streams are interpreted by a command-processor thread, the GCN
   shaders are recompiled to SPIR-V and executed through Vulkan, with a texture/buffer cache keeping guest
@@ -91,6 +92,8 @@ CPU directly, at native speed. What the emulator provides is everything around i
   extracts the base/update PKG with shadPS4's PKG/PFS code built into `nhl24.exe`
   (`nhl24.exe --extract-pkg`), shows the installed version, exposes the useful settings (resolution,
   fullscreen, vsync, sharpening, language, controls, the Windows red-zone protection) and starts the game.
+  Linux uses the Python CLI and optional Tk launcher in `docs/linux/`, which call the same extractor
+  of the native `nhl24` executable.
 
 ## Support
 
@@ -101,6 +104,8 @@ If this fork is useful to you (DLSS, frame rate, Pro mode, crash fixes and roste
 The NHL 24 port itself is the work of the original author, [HajDEO](https://github.com/HajDEO/nhl24pc) - you can support him too: [ko-fi.com/E1E61VGHII](https://ko-fi.com/E1E61VGHII)
 
 ## Playing
+
+### Windows
 
 1. Download `NHL24-PC-v…-ready-to-run.zip` from the [latest release](https://github.com/hilals/nhl24pc/releases/latest) and unpack it –
    everything you need is there (`launcher.exe`, `nhl24.exe`, the DLSS files, runtime DLLs, `user\`). Keep the
@@ -117,16 +122,45 @@ First run: saves, the profile and the shader cache are created under `user\`. Th
 while the shaders compile; afterwards the game runs at 50–60 fps on a mid-range GPU (Ryzen 5 4500 +
 RTX 5060: 51 fps in play, 30 fps locked in menus and cutscenes, like the console).
 
-**Requirements**: Windows 10/11 x64; a Vulkan 1.3 GPU with current drivers (NVIDIA GTX 10xx/RTX,
-AMD RDNA; integrated GPUs are too slow); 8 GB RAM (16 GB recommended); about 40 GB free for the
-extracted game; a gamepad (Xbox, DualShock 4, DualSense) is detected automatically, the keyboard works
-too.
+### Linux
+
+Use the `nhl24-pc-appimage-x86_64` artifact from the latest successful **Build** workflow, make the
+contained file executable, and run it:
+
+```bash
+chmod +x NHL24-PC-v0.9.4-x86_64.AppImage
+./NHL24-PC-v0.9.4-x86_64.AppImage
+```
+
+The AppImage stores its writable game data under `~/.local/share/nhl24pc`. The portable
+`nhl24-pc-ubuntu-24.04-x64` archive remains available; unpack it to a writable directory and run:
+
+```bash
+./nhl24-launcher.py
+```
+
+The Tk launcher can install your base and update PKGs and start the game. The command-line equivalent
+works without Tk:
+
+```bash
+./nhl24-linux.py install /path/to/base.pkg /path/to/update.pkg
+./nhl24-linux.py play
+```
+
+See [the native Linux guide](docs/linux/LINUX.md) for distro dependencies, desktop integration,
+Wayland/X11 notes and troubleshooting. Wine is not used.
+
+**Requirements**: Windows 10/11 x64 or a current x86-64 Linux distribution; an x86-64-v3 CPU (Intel
+Haswell or AMD Excavator and newer); a Vulkan 1.3 GPU with current drivers (NVIDIA GTX 10xx/RTX, AMD
+RDNA; integrated GPUs are too slow); 8 GB RAM (16 GB recommended); about 40 GB free for the extracted
+game; a gamepad (Xbox, DualShock 4, DualSense) is detected automatically, the keyboard works too.
 
 ## Repository layout
 
 ```
 release/        ready-to-run package (binaries + clean user template), rebuilt by tools\make_release.ps1
 launcher/       launcher sources (Launcher.cs), pictures, icon, build script (csc from .NET Framework)
+docs/linux/     native Linux CLI/Tk launchers, packaging script and user guides
 src/            emulator sources (shadPS4 fork; NHL-specific changes are marked "nhlport")
 externals/      third-party libraries as git submodules (clone with --recursive)
 game_patches/   nhl24.xml – memory patches applied by the emulator at start
@@ -137,7 +171,9 @@ documents/      shadPS4's own documentation and README
 
 ## Building
 
-Only needed to change the emulator or the launcher; players use `release/`.
+Only needed to change the emulator or launcher; players can use a release/workflow artifact.
+
+### Windows
 
 - Windows 10/11, [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
   (MSVC v143 + Windows SDK), [LLVM](https://github.com/llvm/llvm-project/releases) (clang-cl, lld),
@@ -147,6 +183,15 @@ Only needed to change the emulator or the launcher; players use `release/`.
 - `powershell -ExecutionPolicy Bypass -File launcher\build_launcher.ps1` → `build\launcher.exe`
 - `powershell -ExecutionPolicy Bypass -File tools\make_release.ps1` → refreshes `release\`
 
+### Linux
+
+- Install CMake 3.24+ and the compiler/development packages listed in [the Linux build guide](documents/building-linux.md).
+- `git clone --recursive https://github.com/HajDEO/nhl24pc.git`
+- `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++`
+- `cmake --build build --parallel` → `build/nhl24`
+- `docs/linux/make-linux-repack.sh build/nhl24` → a redistributable Linux archive
+- `docs/linux/make-linux-appimage.sh build/nhl24` → a self-contained x86-64 AppImage
+
 Development notes: `tools\run_nhl24.ps1` runs the build with the diagnostics log enabled
 (`NHLPORT_DIAG=1`; F1 captures a frame: draw log, image dumps, screenshot), `tools\measure_nhl24.ps1`
 scripts measurement runs, `tools\capture_report.py` summarises a capture. The version lives in
@@ -155,7 +200,7 @@ scripts measurement runs, `tools\capture_report.py` summarises a capture. The ve
 ## Contributing
 
 Issues and pull requests are welcome – performance, the open rendering issues above, DualSense
-features, Linux. Keep changes focused; NHL-specific code is marked `nhlport` in comments so it can be
+features and platform support. Keep changes focused; NHL-specific code is marked `nhlport` in comments so it can be
 told apart from upstream shadPS4. Please do not upload game files, PKGs, saves or shader caches.
 
 ## Legal
