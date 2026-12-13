@@ -424,6 +424,7 @@ struct GPUSettings {
     Setting<bool> dump_shaders{false};
     Setting<bool> patch_shaders{false};
     Setting<u32> vblank_frequency{60};
+    Setting<bool> ignore_flip_rate{true};
     Setting<bool> full_screen{false};
     Setting<std::string> full_screen_mode{"Windowed"};
     Setting<std::string> present_mode{"Mailbox"};
@@ -463,6 +464,7 @@ struct GPUSettings {
             make_override<GPUSettings>("direct_memory_access_enabled",
                                        &GPUSettings::direct_memory_access_enabled),
             make_override<GPUSettings>("vblank_frequency", &GPUSettings::vblank_frequency),
+            make_override<GPUSettings>("ignore_flip_rate", &GPUSettings::ignore_flip_rate),
             make_override<GPUSettings>("userfaultfd", &GPUSettings::userfaultfd),
             make_override<GPUSettings>("inline_fetch_shader", &GPUSettings::inline_fetch_shader),
         };
@@ -474,7 +476,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GPUSettings, window_width, window_height, int
                                    direct_memory_access_enabled, dump_shaders, patch_shaders,
                                    vblank_frequency, full_screen, full_screen_mode, present_mode,
                                    hdr_allowed, fsr_enabled, dlss_enabled, dlss_quality, dlss_sharpness, stretch_to_fill, rcas_enabled, rcas_attenuation,
-                                   userfaultfd, inline_fetch_shader)
+                                   userfaultfd, inline_fetch_shader, ignore_flip_rate)
 
 // -------------------------------
 // Vulkan settings
@@ -751,6 +753,7 @@ public:
     SETTING_FORWARD(m_gpu, DlssQuality, dlss_quality)
     SETTING_FORWARD(m_gpu, DlssSharpness, dlss_sharpness)
     SETTING_FORWARD_BOOL(m_gpu, StretchToFill, stretch_to_fill)
+    SETTING_FORWARD_BOOL(m_gpu, FlipRateIgnored, ignore_flip_rate)
     SETTING_FORWARD_BOOL(m_gpu, RcasEnabled, rcas_enabled)
     SETTING_FORWARD(m_gpu, RcasAttenuation, rcas_attenuation)
     SETTING_FORWARD(m_gpu, ReadbacksMode, readbacks_mode)
