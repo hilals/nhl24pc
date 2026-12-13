@@ -14,7 +14,7 @@ implementations, and the GPU work goes through Vulkan.
 | | |
 |---|---|
 | Download | **[Latest release](https://github.com/hilals/nhl24pc/releases/latest)** – the ready-to-run zip has `launcher.exe`, `nhl24.exe`, the DLSS files and a clean `user\` template |
-| Current build | **v1.0.1** (2026-11-04), Windows 10/11 x64 |
+| Current build | **v1.0.2** (2026-12-12), Windows 10/11 x64 |
 | Needs | your own NHL 24 PKG (base v01.00, optionally the 1.60 update), a Vulkan 1.3 GPU; an NVIDIA RTX card for DLSS |
 | Tested on | mainly one PC (Core i9-13900KF, RTX 4090, 3440x1440, 120 FPS cap); reports from other hardware are welcome |
 | Linux | Native x86-64 build with AppImage, CLI and Tk launchers (from HajDEO/nhl24pc v0.9.5), see [`docs/linux/LINUX.md`](docs/linux/LINUX.md). Not tested by this fork |
@@ -52,9 +52,21 @@ Pipelines preloaded at start-up now fill the driver's pipeline cache.
   memory map/unmap the game made waited for it and the whole game froze for up to a second. The search now copies the memory in pieces
   without holding the lock; the patch itself is unchanged. Short hitches while a match loads can remain.
 
+**Fixes from HajDEO/nhl24pc v0.9.2 to v0.9.4 (v1.0.2)**
+- Crash protection for the guest code's red zone is on by default (no launcher toggle any more); it fixes random 0xc0000005 crashes during
+  play and while a match loads. The game needs about half a minute before the first picture appears while it prepares the game code.
+- *Create a team* crash fixed again, including the path from Franchise Mode (the jump-table expansion now copies the index into the offset register).
+- Textures of unmapped memory are freed on the GPU thread (fixes "already unregistered image" crashes and black or white squares).
+- A save left flagged by an unclean exit is no longer mounted with empty parameters that overwrite `param.sfo`.
+- Menus and cutscenes flip at the full frame rate cap instead of half of it (`GPU.ignore_flip_rate`, on by default).
+- New launcher option "All controllers control player 1" (off by default): the game follows the gamepad you pressed last.
+- Intel Arc fixes (compute subgroup size, subgroup shuffles, readbacks on a copy engine) and a stale shader cache is rebuilt instead of ignored;
+  the first start after updating builds the shader cache once. Not tested on Intel hardware here.
+- Native Linux build, AppImage and launchers from upstream (`docs/linux/LINUX.md`). Not tested by this fork.
+
 **Crash fixes**
 - *Create a team* no longer crashes: the shader recompiler now handles register-indexed jump tables (`s_setpc_b64`) whose
-  index register is overwritten before the jump, by copying the index to a spare register.
+  index register is overwritten before the jump, by copying the index into the offset register.
 - *Be a Pro* crash fixed by the same jump-table expansion (it runs before the control-flow graph is built).
 - Texture cache recovers from an equal-address image overlap, and from a texel buffer that starts inside an image, instead of aborting.
 - The texture dumper no longer switches itself on (only with `NHLPORT_DUMP_TEXTURES`).
