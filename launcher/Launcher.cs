@@ -1212,10 +1212,10 @@ namespace NhlPort
             quickPanel.Controls.Add(vsyncQuick);
             quickPanel.Controls.Add(new TransparentLabel { Left = c2, Top = y + 28, Width = cw, Height = 36, Font = Theme.Small, ForeColor = Color.FromArgb(200, 210, 225), Text = Loc.T("vsync_desc") });
             y += 66;
-            stretchQuick = new CheckBox { Left = c1, Top = y, Width = cw + 30, Height = 24, Font = Theme.Body, ForeColor = Color.White, BackColor = Color.Transparent, Text = Loc.T("stretch_to_fill"),
+            stretchQuick = new CheckBox { Left = c1, Top = y, Width = c2 - c1 - 8, Height = 24, Font = Theme.Body, ForeColor = Color.White, BackColor = Color.Transparent, Text = Loc.T("stretch_to_fill"),
                 Checked = Convert.ToBoolean(GpuValue("stretch_to_fill", false)) };
             quickPanel.Controls.Add(stretchQuick);
-            quickPanel.Controls.Add(new TransparentLabel { Left = c1, Top = y + 24, Width = cw + 30, Height = 36, Font = Theme.Small, ForeColor = Color.FromArgb(200, 210, 225), Text = Loc.T("stretch_to_fill_desc") });
+            quickPanel.Controls.Add(new TransparentLabel { Left = c1, Top = y + 24, Width = c2 - c1 - 8, Height = 36, Font = Theme.Small, ForeColor = Color.FromArgb(200, 210, 225), Text = Loc.T("stretch_to_fill_desc") });
             object merge;
             mergeQuick = new CheckBox { Left = c2, Top = y, Width = cw, Height = 24, Font = Theme.Body, ForeColor = Color.White, BackColor = Color.Transparent, Text = Loc.T("merge"),
                 Checked = Input.TryGetValue("merge_controllers", out merge) && merge is bool && (bool)merge };
